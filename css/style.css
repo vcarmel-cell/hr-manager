@@ -118,8 +118,10 @@ th.sortable .sort-arrow { display: inline-block; width: 1em; opacity: 0.6; }
   font-weight: 700;
   color: #8a6d1d;
   background: #fff3cd;
+  cursor: pointer;
   animation: missing-field-blink 1.4s ease-in-out infinite;
 }
+.missing-field:hover { text-decoration: underline; }
 @keyframes missing-field-blink {
   0%, 100% { background: #fff3cd; }
   50% { background: #ffdd73; }

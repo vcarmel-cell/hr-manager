@@ -654,9 +654,10 @@ function updateEmployeeSortIndicators() {
   });
 }
 
-function cellOrMissing(value) {
+function cellOrMissing(value, empId, fieldId) {
   const v = escapeHtml(String(value == null ? '' : value).trim());
-  return v || '<span class="missing-field" title="שדה חסר - כדאי להשלים">להשלים</span>';
+  if (v) return v;
+  return `<span class="missing-field" data-missing-emp="${empId}" data-missing-field="${fieldId}" title="שדה חסר - לחיצה תפתח את העובד להשלמה">להשלים</span>`;
 }
 
 function renderEmployeesTable() {
@@ -680,11 +681,11 @@ function renderEmployeesTable() {
   tbody.innerHTML = sorted.map(e => `
     <tr>
       <td><img class="photo-preview" style="width:32px;height:32px" src="${e.photoDataUrl || DEFAULT_AVATAR_32}"></td>
-      <td>${cellOrMissing(e.employeeNumber)}</td>
+      <td>${cellOrMissing(e.employeeNumber, e.id, 'f_employeeNumber')}</td>
       <td>${escapeHtml((e.firstName || '') + ' ' + (e.lastName || ''))}</td>
-      <td>${cellOrMissing(e.idNumber)}</td>
-      <td>${cellOrMissing(e.position)}</td>
-      <td>${cellOrMissing(deptName(e.departmentId))}</td>
+      <td>${cellOrMissing(e.idNumber, e.id, 'f_idNumber')}</td>
+      <td>${cellOrMissing(e.position, e.id, 'f_position')}</td>
+      <td>${cellOrMissing(deptName(e.departmentId), e.id, 'f_departmentId')}</td>
       <td><span class="badge ${e.status === 'terminated' ? 'terminated' : 'active'}">${e.status === 'terminated' ? 'לא פעיל' : 'פעיל'}</span></td>
       <td><button class="btn small" data-open-emp="${e.id}">פתיחה</button></td>
     </tr>
@@ -693,6 +694,12 @@ function renderEmployeesTable() {
 
   tbody.querySelectorAll('[data-open-emp]').forEach(btn => {
     btn.addEventListener('click', () => openEmployeeModal(btn.dataset.openEmp));
+  });
+  tbody.querySelectorAll('[data-missing-emp]').forEach(span => {
+    span.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openEmployeeModal(span.dataset.missingEmp, span.dataset.missingField);
+    });
   });
 }
 
@@ -785,7 +792,7 @@ function fileToDataUrl(file) {
   });
 }
 
-async function openEmployeeModal(employeeId) {
+async function openEmployeeModal(employeeId, focusFieldId) {
   editingEmployeeId = employeeId;
   photoDataUrl = null;
   document.getElementById('employeeModalBackdrop').style.display = 'flex';
@@ -818,6 +825,13 @@ async function openEmployeeModal(employeeId) {
   document.getElementById('f_endDate').value = data.endDate || '';
   document.getElementById('f_contractEndDate').value = data.contractEndDate || '';
   document.getElementById('photoPreview').src = data.photoDataUrl || 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'90\' height=\'90\'%3E%3Crect width=\'90\' height=\'90\' fill=\'%23e6e9ee\'/%3E%3C/svg%3E';
+
+  if (focusFieldId) {
+    const field = document.getElementById(focusFieldId);
+    const pane = field && field.closest('.modal-pane');
+    if (pane) document.querySelector(`.emp-tab-btn[data-pane="${pane.dataset.pane}"]`).click();
+    if (field) { field.focus(); if (field.select) field.select(); }
+  }
 
   renderCustomFieldsInModal(data.customFields);
   renderPortalStatus(employeeId, data);
