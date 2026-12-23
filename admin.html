@@ -56,7 +56,14 @@
         <table>
           <thead>
             <tr>
-              <th></th><th>מס' עובד</th><th>שם מלא</th><th>ת.ז.</th><th>תפקיד</th><th>מחלקה</th><th>סטטוס</th><th></th>
+              <th></th>
+              <th class="sortable" data-sort="employeeNumber">מס' עובד<span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="fullName">שם מלא<span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="idNumber">ת.ז.<span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="position">תפקיד<span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="department">מחלקה<span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="status">סטטוס<span class="sort-arrow"></span></th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="employeesTbody"></tbody>

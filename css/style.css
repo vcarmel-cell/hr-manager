@@ -95,6 +95,9 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
 th { color: var(--heading); font-weight: 700; border-bottom: 2px solid var(--accent); }
 tr:hover td { background: var(--bg); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--accent); }
+th.sortable .sort-arrow { display: inline-block; width: 1em; opacity: 0.6; }
 
 .btn {
   display: inline-block;

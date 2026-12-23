@@ -45,6 +45,7 @@ async function init() {
   wireBulkSendView();
   wireShareLinkModal();
   wireImportView();
+  wireEmployeeSortHeaders();
 
   await loadDepartments();
   await loadFieldDefs();
@@ -608,6 +609,51 @@ async function disableMfa() {
   openMfaModal();
 }
 
+let employeeSortCol = null;
+let employeeSortDir = 'asc';
+
+function employeeSortValue(e, col) {
+  switch (col) {
+    case 'employeeNumber': return e.employeeNumber;
+    case 'fullName': return `${e.firstName || ''} ${e.lastName || ''}`.trim();
+    case 'idNumber': return e.idNumber || '';
+    case 'position': return e.position || '';
+    case 'department': return deptName(e.departmentId) || '';
+    case 'status': return e.status === 'terminated' ? 'לא פעיל' : 'פעיל';
+    default: return '';
+  }
+}
+
+function sortEmployeeRows(rows) {
+  if (!employeeSortCol) return rows;
+  const col = employeeSortCol;
+  const dir = employeeSortDir === 'asc' ? 1 : -1;
+  return rows.slice().sort((a, b) => {
+    if (col === 'employeeNumber') {
+      return ((Number(employeeSortValue(a, col)) || 0) - (Number(employeeSortValue(b, col)) || 0)) * dir;
+    }
+    return String(employeeSortValue(a, col)).localeCompare(String(employeeSortValue(b, col)), 'he') * dir;
+  });
+}
+
+function wireEmployeeSortHeaders() {
+  document.querySelectorAll('#view-employees thead th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.sort;
+      employeeSortDir = (employeeSortCol === col && employeeSortDir === 'asc') ? 'desc' : 'asc';
+      employeeSortCol = col;
+      renderEmployeesTable();
+    });
+  });
+}
+
+function updateEmployeeSortIndicators() {
+  document.querySelectorAll('#view-employees thead th[data-sort]').forEach(th => {
+    const arrow = th.querySelector('.sort-arrow');
+    arrow.textContent = th.dataset.sort === employeeSortCol ? (employeeSortDir === 'asc' ? '▲' : '▼') : '';
+  });
+}
+
 function renderEmployeesTable() {
   const search = document.getElementById('empSearch').value.trim().toLowerCase();
   const deptFilter = document.getElementById('empDeptFilter').value;
@@ -622,9 +668,11 @@ function renderEmployeesTable() {
     }
     return true;
   });
+  const sorted = sortEmployeeRows(filtered);
+  updateEmployeeSortIndicators();
 
   const tbody = document.getElementById('employeesTbody');
-  tbody.innerHTML = filtered.map(e => `
+  tbody.innerHTML = sorted.map(e => `
     <tr>
       <td><img class="photo-preview" style="width:32px;height:32px" src="${e.photoDataUrl || DEFAULT_AVATAR_32}"></td>
       <td>${escapeHtml(e.employeeNumber || '')}</td>
