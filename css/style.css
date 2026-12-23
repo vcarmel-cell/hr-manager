@@ -95,8 +95,19 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
 th { color: var(--heading); font-weight: 700; border-bottom: 2px solid var(--accent); }
 tr:hover td { background: var(--bg); }
-th.sortable { cursor: pointer; user-select: none; }
-th.sortable:hover { color: var(--accent); }
+th.sortable { cursor: pointer; user-select: none; padding: 4px 4px; }
+th.sortable .th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  font-weight: 700;
+  color: var(--heading);
+}
+th.sortable:hover .th-btn { background: var(--bg); border-color: var(--accent); color: var(--accent); }
 th.sortable .sort-arrow { display: inline-block; width: 1em; opacity: 0.6; }
 
 .btn {
