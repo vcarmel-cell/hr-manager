@@ -33,6 +33,7 @@
     <button class="tab-btn" data-view="users" id="usersTabBtn">משתמשי מערכת</button>
     <button class="tab-btn" data-view="notifSettings" id="notifSettingsTabBtn" style="display:none">ניהול זמן להתראות</button>
     <button class="tab-btn" data-view="bulkSend" id="bulkSendTabBtn" style="display:none">שליחה מרוכזת</button>
+    <button class="tab-btn" data-view="importXlsx" id="importXlsxTabBtn" style="display:none">ייבוא מאקסל</button>
     <button class="tab-btn" id="templatesLinkBtn" style="display:none">תבניות לחתימה</button>
   </nav>
 
@@ -68,6 +69,7 @@
     <section id="view-departments" style="display:none">
       <div class="card">
         <div class="toolbar">
+          <input type="number" id="newDeptNumber" placeholder="מספר מחלקה (רשות)" style="max-width:140px">
           <input type="text" id="newDeptName" placeholder="שם מחלקה / סניף חדש">
           <button class="btn primary" id="addDeptBtn">הוספה</button>
         </div>
@@ -147,6 +149,36 @@
         <p class="hint" id="notifSettingsHint"></p>
       </div>
     </section>
+
+    <!-- Excel import view -->
+    <section id="view-importXlsx" style="display:none">
+      <div class="card">
+        <h2>ייבוא עובדים ומחלקות מאקסל</h2>
+        <p class="hint">
+          קובץ 1 - רשימת עובדים ומחלקות: גיליון ראשון בעמודות מספר עובד / שם העובד / מספר מחלקה / מחלקה, גיליון שני עם רשימת מחלקות (מספר, שם).<br>
+          קובץ 2 (רשות) - פרטי עובדים מורחב: מספר, שם העובד, מחלקה, ת.ז., תאריך לידה, מין, כתובת, תאריך התחלה, תאריך הפסקה, טלפון.
+        </p>
+        <div class="row">
+          <div class="field"><label>קובץ עובדים ומחלקות</label><input type="file" id="importFile1" accept=".xlsx,.xls"></div>
+          <div class="field"><label>קובץ פרטי עובדים מורחב (רשות)</label><input type="file" id="importFile2" accept=".xlsx,.xls"></div>
+        </div>
+        <button class="btn" id="parseImportBtn">ניתוח קבצים</button>
+        <p class="hint" id="importParseHint"></p>
+      </div>
+
+      <div class="card" id="importPreviewCard" style="display:none">
+        <h2>תצוגה מקדימה</h2>
+        <p class="hint" id="importSummaryHint"></p>
+        <div style="max-height:400px;overflow-y:auto">
+          <table>
+            <thead><tr><th>מס' עובד</th><th>שם</th><th>מחלקה</th><th>פעולה</th><th>הערות</th></tr></thead>
+            <tbody id="importPreviewTbody"></tbody>
+          </table>
+        </div>
+        <button class="btn primary" id="commitImportBtn" style="margin-top:12px">ביצוע ייבוא</button>
+        <p class="hint" id="importCommitHint"></p>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -224,6 +256,12 @@
           <div class="row">
             <div class="field"><label>ת.ז.</label><input id="f_idNumber"></div>
             <div class="field"><label>תאריך לידה</label><input type="date" id="f_birthDate"></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>מגדר</label>
+              <select id="f_gender"><option value="">-</option><option value="זכר">זכר</option><option value="נקבה">נקבה</option></select>
+            </div>
+            <div class="field"></div>
           </div>
           <div class="row">
             <div class="field"><label>טלפון</label><input id="f_phone"></div>
@@ -350,6 +388,7 @@
 <script src="js/auth-common.js"></script>
 <script src="js/pdf-field-utils.js"></script>
 <script src="js/emailjs-config.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
 <script src="js/admin.js"></script>
 </body>
 </html>

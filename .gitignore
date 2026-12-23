@@ -1,2 +1,8 @@
 .DS_Store
 *.log
+# Real employee data - never belongs in this public repo. Import it through
+# the app's "ייבוא מאקסל" admin tool instead, which writes straight to
+# Firestore from the browser and never touches git.
+*.xlsx
+*.xls
+*.csv

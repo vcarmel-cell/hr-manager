@@ -29,6 +29,7 @@ async function init() {
     document.getElementById('templatesLinkBtn').style.display = 'block';
     document.getElementById('notifSettingsTabBtn').style.display = 'block';
     document.getElementById('bulkSendTabBtn').style.display = 'block';
+    document.getElementById('importXlsxTabBtn').style.display = 'block';
   }
   document.getElementById('templatesLinkBtn').addEventListener('click', () => location.href = 'templates.html');
 
@@ -43,6 +44,7 @@ async function init() {
   wireMfa();
   wireBulkSendView();
   wireShareLinkModal();
+  wireImportView();
 
   await loadDepartments();
   await loadFieldDefs();
@@ -118,11 +120,12 @@ function renderDeptManagementList() {
     ul.innerHTML = departments.map(d => `<li>${escapeHtml(d.name)}</li>`).join('') || '<li class="muted">אין מחלקות</li>';
     document.getElementById('addDeptBtn').style.display = 'none';
     document.getElementById('newDeptName').style.display = 'none';
+    document.getElementById('newDeptNumber').style.display = 'none';
     return;
   }
   ul.innerHTML = departments.map(d => `
     <li>
-      <span>${escapeHtml(d.name)}</span>
+      <span>${d.departmentNumber != null ? escapeHtml(String(d.departmentNumber)) + ' - ' : ''}${escapeHtml(d.name)}</span>
       <button class="btn small danger" data-del-dept="${d.id}">מחיקה</button>
     </li>
   `).join('') || '<li class="muted">אין מחלקות עדיין</li>';
@@ -138,11 +141,15 @@ function renderDeptManagementList() {
 
 function wireDepartmentsView() {
   document.getElementById('addDeptBtn').addEventListener('click', async () => {
-    const input = document.getElementById('newDeptName');
-    const name = input.value.trim();
+    const nameInput = document.getElementById('newDeptName');
+    const numberInput = document.getElementById('newDeptNumber');
+    const name = nameInput.value.trim();
     if (!name) return;
-    await db.collection('departments').add({ name, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
-    input.value = '';
+    const payload = { name, createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+    if (numberInput.value.trim() !== '') payload.departmentNumber = Number(numberInput.value);
+    await db.collection('departments').add(payload);
+    nameInput.value = '';
+    numberInput.value = '';
     await loadDepartments();
   });
 }
@@ -722,6 +729,7 @@ async function openEmployeeModal(employeeId) {
   document.getElementById('f_lastName').value = data.lastName || '';
   document.getElementById('f_idNumber').value = data.idNumber || '';
   document.getElementById('f_birthDate').value = data.birthDate || '';
+  document.getElementById('f_gender').value = data.gender || '';
   document.getElementById('f_phone').value = data.phone || '';
   document.getElementById('f_email').value = data.email || '';
   document.getElementById('f_address').value = data.address || '';
@@ -771,6 +779,7 @@ async function saveEmployee() {
     lastName: document.getElementById('f_lastName').value.trim(),
     idNumber: document.getElementById('f_idNumber').value.trim(),
     birthDate: document.getElementById('f_birthDate').value,
+    gender: document.getElementById('f_gender').value,
     phone: document.getElementById('f_phone').value.trim(),
     email: document.getElementById('f_email').value.trim(),
     address: document.getElementById('f_address').value.trim(),
@@ -1523,6 +1532,216 @@ async function createPortalAccess(employeeId) {
     alert('נוצרה גישת פורטל, ונשלח לעובד אימייל לקביעת סיסמה.');
   } catch (e) {
     alert('שגיאה ביצירת גישת פורטל: ' + e.message);
+  }
+}
+
+/* ---- Excel import (employees + departments) ---- */
+
+let importPreviewRows = [];
+let importNewDepartments = []; // [{number, name}] not yet in Firestore
+
+function splitHebrewName(full) {
+  const tokens = String(full || '').trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return { firstName: '', lastName: '' };
+  const firstName = tokens.pop();
+  return { firstName, lastName: tokens.join(' ') };
+}
+
+// SheetJS (cellDates:true) represents a date cell as a JS Date built from the
+// serial number via Date.UTC(...) - read it back with UTC getters, or a local
+// timezone ahead of UTC (e.g. Israel) can shift it a day in either direction.
+function excelDateToYmd(val) {
+  if (!(val instanceof Date) || isNaN(val)) return '';
+  const y = val.getUTCFullYear(), m = val.getUTCMonth() + 1, d = val.getUTCDate();
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+// Excel stores these as plain numbers, which silently drops any leading zero
+// a real Israeli ID/phone number has - restore it.
+function padLeadingZero(val, targetLen) {
+  const digits = String(val == null ? '' : val).replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.length < targetLen ? digits.padStart(targetLen, '0') : digits;
+}
+
+function findHeaderCol(headerRow, substrings) {
+  for (let i = 0; i < headerRow.length; i++) {
+    const cell = String(headerRow[i] || '').replace(/\s+/g, '');
+    if (substrings.some(s => cell.includes(s))) return i;
+  }
+  return -1;
+}
+
+function readFileAsArrayBuffer(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function wireImportView() {
+  document.getElementById('parseImportBtn').addEventListener('click', parseImportFiles);
+  document.getElementById('commitImportBtn').addEventListener('click', commitImport);
+}
+
+async function parseImportFiles() {
+  const hint = document.getElementById('importParseHint');
+  const file1 = document.getElementById('importFile1').files[0];
+  const file2 = document.getElementById('importFile2').files[0];
+  if (!file1) { hint.textContent = 'יש לבחור את קובץ העובדים/מחלקות.'; return; }
+
+  hint.textContent = 'מנתח...';
+  document.getElementById('importPreviewCard').style.display = 'none';
+  try {
+    const wb1 = XLSX.read(await readFileAsArrayBuffer(file1), { type: 'array', cellDates: true });
+    const rosterSheet = XLSX.utils.sheet_to_json(wb1.Sheets[wb1.SheetNames[0]], { header: 1, raw: true, defval: null });
+    const deptSheet = wb1.SheetNames[1] ? XLSX.utils.sheet_to_json(wb1.Sheets[wb1.SheetNames[1]], { header: 1, raw: true, defval: null }) : [];
+
+    // Department master list (no header row - every row is data: number, name)
+    const deptNumberToName = new Map();
+    deptSheet.forEach(row => {
+      if (row[0] == null || !row[1]) return;
+      deptNumberToName.set(Number(row[0]), String(row[1]).trim());
+    });
+
+    // Roster sheet: מפעל | מספר עובד | שם העובד | מספר מחלקה | מחלקה (skip header row 0)
+    const rosterRows = rosterSheet.slice(1).filter(r => r[1] != null && r[2]);
+
+    let detailByEmpNum = new Map();
+    if (file2) {
+      const wb2 = XLSX.read(await readFileAsArrayBuffer(file2), { type: 'array', cellDates: true });
+      const detailSheet = XLSX.utils.sheet_to_json(wb2.Sheets[wb2.SheetNames[0]], { header: 1, raw: true, defval: null });
+      const header = detailSheet[0] || [];
+      const col = {
+        empNum: findHeaderCol(header, ['מספר']),
+        idNumber: findHeaderCol(header, ['מספרזהות', 'ת.ז']),
+        birthDate: findHeaderCol(header, ['תאריךלידה']),
+        gender: findHeaderCol(header, ['מין']),
+        address: findHeaderCol(header, ['כתובת']),
+        startDate: findHeaderCol(header, ['תאר.התחלה', 'תאריךהתחלה']),
+        endDate: findHeaderCol(header, ['תאר.הפסקה', 'תאריךהפסקה']),
+        phone: findHeaderCol(header, ['טלפון'])
+      };
+      detailSheet.slice(1).forEach(row => {
+        if (col.empNum < 0 || row[col.empNum] == null) return;
+        detailByEmpNum.set(Number(row[col.empNum]), {
+          idNumber: col.idNumber >= 0 ? padLeadingZero(row[col.idNumber], 9) : '',
+          birthDate: col.birthDate >= 0 ? excelDateToYmd(row[col.birthDate]) : '',
+          gender: col.gender >= 0 ? (row[col.gender] === 'נ' ? 'נקבה' : row[col.gender] === 'ז' ? 'זכר' : '') : '',
+          address: col.address >= 0 ? String(row[col.address] || '').trim() : '',
+          startDate: col.startDate >= 0 ? excelDateToYmd(row[col.startDate]) : '',
+          endDate: col.endDate >= 0 ? excelDateToYmd(row[col.endDate]) : '',
+          phone: col.phone >= 0 ? padLeadingZero(row[col.phone], 9) : ''
+        });
+      });
+    }
+
+    // Which departments are referenced but don't exist yet (match by departmentNumber)
+    const existingDeptNumbers = new Set(departments.filter(d => d.departmentNumber != null).map(d => d.departmentNumber));
+    importNewDepartments = [...deptNumberToName.entries()]
+      .filter(([num]) => !existingDeptNumbers.has(num))
+      .map(([number, name]) => ({ number, name }));
+
+    const existingByEmpNum = new Map(employees.filter(e => e.employeeNumber).map(e => [String(e.employeeNumber), e]));
+
+    importPreviewRows = rosterRows.map(row => {
+      const empNum = row[1];
+      const { firstName, lastName } = splitHebrewName(row[2]);
+      const deptNumber = row[3] != null ? Number(row[3]) : null;
+      const deptName = row[4] || deptNumberToName.get(deptNumber) || '';
+      const detail = detailByEmpNum.get(Number(empNum));
+      const existing = existingByEmpNum.get(String(empNum));
+      const notes = [];
+      if (!detail) notes.push('אין פרטים מורחבים');
+      if (deptNumber != null && !existingDeptNumbers.has(deptNumber)) notes.push('מחלקה חדשה תיווצר');
+
+      return {
+        employeeNumber: empNum, firstName, lastName, deptNumber, deptName,
+        detail, existingId: existing ? existing.id : null,
+        action: existing ? 'update' : 'create', notes
+      };
+    });
+
+    renderImportPreview();
+    hint.textContent = '';
+  } catch (e) {
+    hint.textContent = 'שגיאה בניתוח הקבצים: ' + e.message;
+  }
+}
+
+function renderImportPreview() {
+  const card = document.getElementById('importPreviewCard');
+  card.style.display = 'block';
+  const created = importPreviewRows.filter(r => r.action === 'create').length;
+  const updated = importPreviewRows.filter(r => r.action === 'update').length;
+  document.getElementById('importSummaryHint').textContent =
+    `${importPreviewRows.length} עובדים (${created} חדשים, ${updated} עדכון) · ${importNewDepartments.length} מחלקות חדשות ייווצרו · שמות פוצלו אוטומטית (מילה אחרונה = שם פרטי) - כדאי לבדוק.`;
+
+  document.getElementById('importPreviewTbody').innerHTML = importPreviewRows.map(r => `
+    <tr>
+      <td>${escapeHtml(String(r.employeeNumber))}</td>
+      <td>${escapeHtml(r.lastName)} ${escapeHtml(r.firstName)}</td>
+      <td>${escapeHtml(r.deptName)}</td>
+      <td>${r.action === 'create' ? 'חדש' : 'עדכון'}</td>
+      <td class="muted">${escapeHtml(r.notes.join(', '))}</td>
+    </tr>
+  `).join('');
+}
+
+async function commitImport() {
+  const hint = document.getElementById('importCommitHint');
+  hint.textContent = 'מייבא...';
+  document.getElementById('commitImportBtn').disabled = true;
+  try {
+    const deptNumberToId = new Map(departments.filter(d => d.departmentNumber != null).map(d => [d.departmentNumber, d.id]));
+    for (const dept of importNewDepartments) {
+      const ref = await db.collection('departments').add({
+        name: dept.name, departmentNumber: dept.number, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      deptNumberToId.set(dept.number, ref.id);
+    }
+
+    let created = 0, updated = 0;
+    for (const row of importPreviewRows) {
+      const departmentId = row.deptNumber != null ? deptNumberToId.get(row.deptNumber) : null;
+      const payload = { employeeNumber: String(row.employeeNumber), firstName: row.firstName, lastName: row.lastName };
+      if (departmentId) payload.departmentId = departmentId;
+      if (row.detail) {
+        if (row.detail.idNumber) payload.idNumber = row.detail.idNumber;
+        if (row.detail.birthDate) payload.birthDate = row.detail.birthDate;
+        if (row.detail.gender) payload.gender = row.detail.gender;
+        if (row.detail.address) payload.address = row.detail.address;
+        if (row.detail.startDate) payload.startDate = row.detail.startDate;
+        if (row.detail.phone) payload.phone = row.detail.phone;
+        if (row.detail.endDate) { payload.endDate = row.detail.endDate; payload.status = 'terminated'; }
+      }
+
+      if (row.action === 'update') {
+        await db.collection('employees').doc(row.existingId).update(payload);
+        updated++;
+      } else {
+        payload.status = payload.status || 'active';
+        payload.portalActive = false;
+        payload.customFields = {};
+        payload.customReminders = [];
+        payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        payload.createdBy = currentUserLabel();
+        await db.collection('employees').add(payload);
+        created++;
+      }
+    }
+
+    hint.textContent = `הייבוא הושלם: ${created} עובדים חדשים, ${updated} עודכנו.`;
+    importPreviewRows = []; importNewDepartments = [];
+    document.getElementById('importPreviewCard').style.display = 'none';
+    await loadDepartments();
+    await loadEmployees();
+  } catch (e) {
+    hint.textContent = 'שגיאה בייבוא: ' + e.message;
+  } finally {
+    document.getElementById('commitImportBtn').disabled = false;
   }
 }
 
