@@ -121,6 +121,7 @@ function renderDeptManagementList() {
     document.getElementById('addDeptBtn').style.display = 'none';
     document.getElementById('newDeptName').style.display = 'none';
     document.getElementById('newDeptNumber').style.display = 'none';
+    document.getElementById('splitDeptNamesBtn').style.display = 'none';
     return;
   }
   ul.innerHTML = departments.map(d => `
@@ -150,6 +151,28 @@ function wireDepartmentsView() {
     await db.collection('departments').add(payload);
     nameInput.value = '';
     numberInput.value = '';
+    await loadDepartments();
+  });
+
+  document.getElementById('splitDeptNamesBtn').addEventListener('click', async () => {
+    const DEPT_NAME_NUMBER_RE = /^\s*(\d+)\s*[-–־]\s*(.+?)\s*$/;
+    const matches = [];
+    departments.forEach(d => {
+      const m = DEPT_NAME_NUMBER_RE.exec(d.name || '');
+      if (m) matches.push({ id: d.id, oldName: d.name, newName: m[2], number: Number(m[1]) });
+    });
+    if (!matches.length) {
+      alert('לא נמצאו שמות מחלקה שמכילים מספר ושם יחד (בפורמט כמו "41 - מטבח").');
+      return;
+    }
+    const preview = matches.map(m => `"${m.oldName}"  ->  מספר ${m.number}, שם "${m.newName}"`).join('\n');
+    if (!confirm(`נמצאו ${matches.length} מחלקות לעדכון:\n\n${preview}\n\nלבצע פיצול לשני שדות נפרדים?`)) return;
+    const batch = db.batch();
+    matches.forEach(m => {
+      batch.update(db.collection('departments').doc(m.id), { name: m.newName, departmentNumber: m.number });
+    });
+    await batch.commit();
+    alert('הפיצול בוצע בהצלחה.');
     await loadDepartments();
   });
 }
