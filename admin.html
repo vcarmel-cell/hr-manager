@@ -40,6 +40,22 @@
   <main>
     <!-- Employees view -->
     <section id="view-employees">
+      <div class="alerts-grid" id="dashboardAlertsCard">
+        <div class="alert-card" style="border-inline-start:4px solid var(--accent-warm)">
+          <div class="alert-card-head">
+            <span class="alert-card-count" id="alertContractCount">0</span>
+            <span class="alert-card-label">לקראת סיום חוזה בתוך 4 חודשים</span>
+          </div>
+          <div class="alert-card-list" id="alertContractList"></div>
+        </div>
+        <div class="alert-card" style="border-inline-start:4px solid var(--danger)">
+          <div class="alert-card-head">
+            <span class="alert-card-count" id="alertMissingCount">0</span>
+            <span class="alert-card-label">חסרים נתונים קריטיים (ת.ז / טלפון / הסכם עבודה)</span>
+          </div>
+          <div class="alert-card-list" id="alertMissingList"></div>
+        </div>
+      </div>
       <div class="card">
         <div class="toolbar">
           <input type="text" id="empSearch" placeholder="חיפוש לפי שם / ת.ז. / מספר עובד...">

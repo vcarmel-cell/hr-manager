@@ -354,13 +354,103 @@ function wireUsersView() {
 async function loadEmployees() {
   let query = db.collection('employees');
   if (currentRole === 'manager') {
-    if (!myDeptIds.length) { employees = []; renderEmployeesTable(); return; }
+    if (!myDeptIds.length) { employees = []; renderEmployeesTable(); renderDashboardAlerts(); return; }
     query = query.where('departmentId', 'in', myDeptIds.slice(0, 10));
   }
   const snap = await query.get();
   employees = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   renderEmployeesTable();
   renderNotifications();
+  await loadContractDocFlags();
+  renderDashboardAlerts();
+}
+
+/* ---- dashboard alert cards: contract-end-soon, missing critical data ---- */
+
+let employeeIdsWithContract = new Set();
+
+async function loadContractDocFlags() {
+  try {
+    const snap = await db.collectionGroup('documents').where('docType', '==', 'הסכם עבודה').get();
+    employeeIdsWithContract = new Set(snap.docs.map(d => d.ref.parent.parent.id));
+  } catch (e) {
+    console.error('loadContractDocFlags failed', e);
+    employeeIdsWithContract = new Set();
+  }
+}
+
+function daysUntilDate(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate || '');
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const today = new Date();
+  const todayMs = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((target - todayMs) / 86400000);
+}
+
+function fmtYmd(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate || '');
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+}
+
+function computeContractEndingSoon() {
+  const items = [];
+  employees.forEach(e => {
+    if (e.status === 'terminated') return;
+    const days = daysUntilDate(e.contractEndDate);
+    if (days === null || days < 0 || days > 120) return;
+    items.push({ id: e.id, name: `${e.firstName || ''} ${e.lastName || ''}`.trim() || '(ללא שם)', date: e.contractEndDate, days });
+  });
+  items.sort((a, b) => a.days - b.days);
+  return items;
+}
+
+function computeMissingCritical() {
+  const items = [];
+  employees.forEach(e => {
+    if (e.status === 'terminated') return;
+    const missing = [];
+    if (!e.idNumber) missing.push('ת.ז.');
+    if (!e.phone) missing.push('טלפון');
+    if (!employeeIdsWithContract.has(e.id)) missing.push('הסכם עבודה');
+    if (missing.length) items.push({ id: e.id, name: `${e.firstName || ''} ${e.lastName || ''}`.trim() || '(ללא שם)', missing });
+  });
+  return items;
+}
+
+function renderDashboardAlerts() {
+  const card = document.getElementById('dashboardAlertsCard');
+  if (!card) return;
+
+  const contractItems = computeContractEndingSoon();
+  document.getElementById('alertContractCount').textContent = String(contractItems.length);
+  const contractList = document.getElementById('alertContractList');
+  contractList.innerHTML = contractItems.slice(0, 3).map(it => `
+    <div class="alert-row" data-alert-emp="${it.id}" data-alert-field="f_contractEndDate">
+      <span>${escapeHtml(it.name)}</span><span style="color:var(--muted)">סיום: ${fmtYmd(it.date)}</span>
+    </div>
+  `).join('') || '<div class="alert-empty">אין עובדים לקראת סיום חוזה</div>';
+  if (contractItems.length > 3) {
+    contractList.innerHTML += `<div class="alert-more">+${contractItems.length - 3} נוספים</div>`;
+  }
+
+  const missingItems = computeMissingCritical();
+  document.getElementById('alertMissingCount').textContent = String(missingItems.length);
+  const missingList = document.getElementById('alertMissingList');
+  missingList.innerHTML = missingItems.slice(0, 3).map(it => {
+    const focusField = it.missing.includes('ת.ז.') ? 'f_idNumber' : (it.missing.includes('טלפון') ? 'f_phone' : 'doc_type');
+    return `
+    <div class="alert-row" data-alert-emp="${it.id}" data-alert-field="${focusField}">
+      <span>${escapeHtml(it.name)}</span><span style="color:#8a6d1d">חסר: ${escapeHtml(it.missing.join(', '))}</span>
+    </div>`;
+  }).join('') || '<div class="alert-empty">לכולם יש את הנתונים הקריטיים</div>';
+  if (missingItems.length > 3) {
+    missingList.innerHTML += `<div class="alert-more">+${missingItems.length - 3} נוספים</div>`;
+  }
+
+  card.querySelectorAll('[data-alert-emp]').forEach(row => {
+    row.addEventListener('click', () => openEmployeeModal(row.dataset.alertEmp, row.dataset.alertField));
+  });
 }
 
 /* ---- notifications bell: birthdays, contract-end dates, custom reminders ---- */
@@ -1042,6 +1132,8 @@ async function loadDocuments(employeeId) {
       await storage.ref(doc.storagePath).delete().catch(() => {});
       await ref.delete();
       await loadDocuments(employeeId);
+      await loadContractDocFlags();
+      renderDashboardAlerts();
     });
   });
 }
@@ -1074,6 +1166,8 @@ async function uploadDocument() {
     document.getElementById('doc_file').value = '';
     hint.textContent = '';
     await loadDocuments(editingEmployeeId);
+    await loadContractDocFlags();
+    renderDashboardAlerts();
   } catch (e) {
     hint.textContent = 'שגיאה בהעלאה: ' + e.message;
   }
