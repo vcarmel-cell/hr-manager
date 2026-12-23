@@ -110,6 +110,24 @@ th.sortable .th-btn {
 th.sortable:hover .th-btn { background: var(--bg); border-color: var(--accent); color: var(--accent); }
 th.sortable .sort-arrow { display: inline-block; width: 1em; opacity: 0.6; }
 
+.missing-field {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a6d1d;
+  background: #fff3cd;
+  animation: missing-field-blink 1.4s ease-in-out infinite;
+}
+@keyframes missing-field-blink {
+  0%, 100% { background: #fff3cd; }
+  50% { background: #ffdd73; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .missing-field { animation: none; border: 1px solid #e4b94a; }
+}
+
 .btn {
   display: inline-block;
   padding: 8px 14px;

@@ -654,6 +654,11 @@ function updateEmployeeSortIndicators() {
   });
 }
 
+function cellOrMissing(value) {
+  const v = escapeHtml(String(value == null ? '' : value).trim());
+  return v || '<span class="missing-field" title="שדה חסר - כדאי להשלים">להשלים</span>';
+}
+
 function renderEmployeesTable() {
   const search = document.getElementById('empSearch').value.trim().toLowerCase();
   const deptFilter = document.getElementById('empDeptFilter').value;
@@ -675,11 +680,11 @@ function renderEmployeesTable() {
   tbody.innerHTML = sorted.map(e => `
     <tr>
       <td><img class="photo-preview" style="width:32px;height:32px" src="${e.photoDataUrl || DEFAULT_AVATAR_32}"></td>
-      <td>${escapeHtml(e.employeeNumber || '')}</td>
+      <td>${cellOrMissing(e.employeeNumber)}</td>
       <td>${escapeHtml((e.firstName || '') + ' ' + (e.lastName || ''))}</td>
-      <td>${escapeHtml(e.idNumber || '')}</td>
-      <td>${escapeHtml(e.position || '')}</td>
-      <td>${escapeHtml(deptName(e.departmentId))}</td>
+      <td>${cellOrMissing(e.idNumber)}</td>
+      <td>${cellOrMissing(e.position)}</td>
+      <td>${cellOrMissing(deptName(e.departmentId))}</td>
       <td><span class="badge ${e.status === 'terminated' ? 'terminated' : 'active'}">${e.status === 'terminated' ? 'לא פעיל' : 'פעיל'}</span></td>
       <td><button class="btn small" data-open-emp="${e.id}">פתיחה</button></td>
     </tr>
