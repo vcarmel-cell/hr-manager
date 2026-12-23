@@ -780,6 +780,7 @@ function wireEmployeeModal() {
   document.getElementById('addTrainingBtn').addEventListener('click', addTrainingItem);
   document.getElementById('addNoteBtn').addEventListener('click', addNoteItem);
   document.getElementById('uploadDocumentBtn').addEventListener('click', uploadDocument);
+  wireDocumentTypeSelect();
   document.getElementById('addReminderBtn').addEventListener('click', addReminder);
 }
 
@@ -1045,9 +1046,16 @@ async function loadDocuments(employeeId) {
   });
 }
 
+function wireDocumentTypeSelect() {
+  document.getElementById('doc_type').addEventListener('change', (e) => {
+    document.getElementById('doc_customNameField').style.display = e.target.value === 'custom' ? 'block' : 'none';
+  });
+}
+
 async function uploadDocument() {
   if (!editingEmployeeId) return;
-  const name = document.getElementById('doc_name').value.trim();
+  const docType = document.getElementById('doc_type').value;
+  const name = docType === 'custom' ? document.getElementById('doc_customName').value.trim() : docType;
   const file = document.getElementById('doc_file').files[0];
   const hint = document.getElementById('uploadDocumentHint');
   if (!name || !file) { hint.textContent = 'יש להזין שם ולבחור קובץ.'; return; }
@@ -1059,10 +1067,10 @@ async function uploadDocument() {
     const storagePath = `documents/${editingEmployeeId}/${docRef.id}_${file.name}`;
     await storage.ref(storagePath).put(file);
     await docRef.set({
-      name, storagePath, contentType: file.type, sizeBytes: file.size,
+      name, docType: docType === 'custom' ? 'custom' : docType, storagePath, contentType: file.type, sizeBytes: file.size,
       uploadedAt: firebase.firestore.FieldValue.serverTimestamp(), uploadedBy: currentUserLabel()
     });
-    document.getElementById('doc_name').value = '';
+    document.getElementById('doc_customName').value = '';
     document.getElementById('doc_file').value = '';
     hint.textContent = '';
     await loadDocuments(editingEmployeeId);

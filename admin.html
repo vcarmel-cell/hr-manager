@@ -347,7 +347,18 @@
     <div class="modal-pane" data-pane="documents">
       <ul class="list-mini" id="documentsList"></ul>
       <div class="row" style="margin-top:10px">
-        <div class="field"><label>שם המסמך</label><input id="doc_name" placeholder="לדוגמא: הסכם עבודה חתום"></div>
+        <div class="field">
+          <label>סוג המסמך</label>
+          <select id="doc_type">
+            <option value="הסכם עבודה">הסכם עבודה</option>
+            <option value="טופס 101">טופס 101</option>
+            <option value="custom">שם לבחירה...</option>
+          </select>
+        </div>
+        <div class="field" id="doc_customNameField" style="display:none">
+          <label>שם מסמך מותאם</label>
+          <input id="doc_customName" placeholder="הזן שם מסמך">
+        </div>
         <div class="field"><label>קובץ</label><input type="file" id="doc_file"></div>
       </div>
       <button class="btn" id="uploadDocumentBtn">העלאת מסמך</button>
